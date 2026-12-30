@@ -12,8 +12,8 @@ Metricas por turno:
   - 1a_frase_real: segundos hasta el primer "audio" que NO es un relleno
     cacheado de assets/frases/.
   - huecos >300 ms: huecos simulados de reproduccion entre trozos de audio.
-    Se asume que el cliente empieza a reproducir cada trozo en cuanto llega y
-    encadena el siguiente al terminar el anterior.
+    Se asume que el cliente reproduce los rellenos al momento, suelta el primer
+    real en cuanto llega y encadena el siguiente al terminar el anterior.
   - corte: 1 si la transcripcion se come palabras del final del texto que se
     envio (posible corte/endpointing demasiado agresivo).
 
@@ -125,7 +125,7 @@ async def _conectar(url: str):
 
 
 def _simular_reproduccion(eventos: list[dict], t_fin: float | None):
-    """Simula el cliente: rellenos inmediatos; reales en buffer hasta 2 (o fin).
+    """Simula el cliente: rellenos inmediatos; reales con 2 trozos o 1 de 2,5 s.
 
     Devuelve (huecos>300ms, max_hueco, primer_real_play_s).
     """
@@ -162,7 +162,7 @@ def _simular_reproduccion(eventos: list[dict], t_fin: float | None):
             if not iniciado:
                 buffer_reales.append(ev)
                 duracion_ms = sum(e["dur"] for e in buffer_reales) * 1000
-                if len(buffer_reales) >= 2 and duracion_ms >= 7500:
+                if len(buffer_reales) >= 2 or duracion_ms >= 2500:
                     _soltar(ev["t"])
             else:
                 inicio = max(ev["t"], fin_real)

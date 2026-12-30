@@ -109,7 +109,8 @@ def transcribir(ruta: str, idioma: str = IDIOMA_POR_DEFECTO,
     segmentos, info = m.transcribe(
         ruta,
         language=idioma,
-        vad_filter=not rapido,
+        vad_filter=False,
+        condition_on_previous_text=False,
         beam_size=1 if rapido else 5,
     )
     texto = "".join(seg.text for seg in segmentos).strip()

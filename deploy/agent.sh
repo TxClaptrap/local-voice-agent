@@ -24,14 +24,17 @@ case "${1:-estado}" in
             echo "servicios arrancados (systemd)"
         else
             echo "sin systemd: arranco a mano"
-            .venv-tts/bin/python tts/qwen_server.py >/tmp/agent-tts.log 2>&1 &
+            .venv-vllm/bin/vllm serve "$ROOT/models/qwen_ft/checkpoint-epoch-4" \
+                --deploy-config "$ROOT/deploy/vllm_qwen3_tts.yaml" \
+                --omni --host 127.0.0.1 --port 8760 --trust-remote-code \
+                >/tmp/agent-tts.log 2>&1 &
             .venv-vc/bin/python tts/vc_server.py >/tmp/agent-vc.log 2>&1 &
             .venv/bin/python server/server.py --host 0.0.0.0 --port 8899 \
                 --ssl-certfile certs/server.crt --ssl-keyfile certs/server.key \
                 >/tmp/agent-web.log 2>&1 &
         fi
         echo -n "esperando a TTS, Seed-VC y webapp"
-        for _ in $(seq 1 90); do
+        for _ in $(seq 1 150); do
             if puerto_vivo 8760 && puerto_vivo 8757 && puerto_vivo 8899; then
                 break
             fi
@@ -39,17 +42,30 @@ case "${1:-estado}" in
             sleep 2
         done
         echo
+        if ! (puerto_vivo 8760 && puerto_vivo 8757 && puerto_vivo 8899); then
+            echo "ERROR: no todos los servicios han arrancado (8760/8757/8899)." >&2
+            exit 1
+        fi
+        echo "servicios listos"
         ;;
     off)
         if hay_systemd; then
             systemctl --user stop "${SERVICIOS[@]}"
             echo "servicios parados (systemd)"
         else
+            pkill -f vllm_omni 2>/dev/null
+            pkill -f "vllm serve" 2>/dev/null
             pkill -f qwen_server.py 2>/dev/null
             pkill -f vc_server.py 2>/dev/null
             pkill -f "server.py --host" 2>/dev/null
             echo "procesos parados"
         fi
+        for _ in $(seq 1 10); do
+            if ! (puerto_vivo 8760 || puerto_vivo 8757 || puerto_vivo 8899); then
+                break
+            fi
+            sleep 1
+        done
         ;;
     estado)
         for s in "${SERVICIOS[@]}"; do

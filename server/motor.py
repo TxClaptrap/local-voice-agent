@@ -260,23 +260,73 @@ def _transcribir_sync(ruta: Path, idioma: str | None, rapido: bool = False) -> s
     return (texto or "").strip()
 
 
+_ALUCINACIONES = (
+    "suscribete al canal",
+    "suscribirte al canal",
+    "no olvides suscribirte",
+    "dale like y suscribete",
+    "dale like y suscribirte",
+    "gracias por ver el video",
+    "gracias por ver este video",
+    "subtitulos realizados por",
+    "subtitulos hechos por",
+    "subtitulos por",
+)
+
+_ALUCINACIONES_EXACTAS = {
+    "suscribete",
+    "suscribirte",
+    "suscribete al canal",
+    "suscribirte al canal",
+}
+
+
+def _normalizar_texto(texto: str) -> str:
+    t = (texto or "").lower()
+    for a, b in (
+        ("\u00e1", "a"), ("\u00e9", "e"), ("\u00ed", "i"), ("\u00f3", "o"),
+        ("\u00fa", "u"), ("\u00fc", "u"), ("\u00f1", "n"),
+    ):
+        t = t.replace(a, b)
+    t = "".join(c if c.isalnum() else " " for c in t)
+    return " ".join(t.split())
+
+
+def es_alucinacion(texto: str) -> bool:
+    """Frases tipicas que Whisper inventa con risas, toses o silencio."""
+    norm = _normalizar_texto(texto)
+    if not norm:
+        return False
+    if norm in _ALUCINACIONES_EXACTAS:
+        return True
+    for frase in _ALUCINACIONES:
+        if norm == frase or norm.startswith(frase):
+            return True
+    return False
+
+
 async def transcribir_audio(ruta: Path, idioma: str | None = None,
                             rapido: bool = False) -> str:
     """Transcribe un audio sin bloquear el bucle de eventos.
 
-    `rapido=True` usa beam 1 y sin VAD: es para el endpointing parcial, no para
-    la transcripcion final del turno.
+    `rapido=True` usa beam 1; es para el endpointing parcial, no para la
+    transcripcion final del turno. Whisper no recorta con su VAD interno para
+    no comerse mitades de frase; las alucinaciones tipicas se descartan.
     """
     if not ruta.is_file() or ruta.stat().st_size < 1024:
         raise ErrorMotor("El audio ha llegado vacio o demasiado corto.")
     try:
-        return await asyncio.to_thread(_transcribir_sync, ruta, idioma, rapido)
+        texto = await asyncio.to_thread(_transcribir_sync, ruta, idioma, rapido)
     except ErrorMotor:
         raise
     except Exception as e:
         raise ErrorMotor(
             f"No he podido transcribir el audio ({type(e).__name__})."
         ) from e
+    if es_alucinacion(texto):
+        log.info("alucinacion de Whisper descartada: %r", texto)
+        return ""
+    return texto
 
 
 # ---------------------------------------------------------------------------
@@ -363,23 +413,69 @@ def _qwen_url() -> str:
     return _texto("CLAPTRAP_QWEN_URL", QWEN_URL_POR_DEFECTO).rstrip("/")
 
 
-def _qwen_wav(texto: str, carpeta: Path) -> Path:
-    """Pide la frase al servidor Qwen3-TTS (WSL) y la deja en un wav temporal."""
+def _qwen_backend() -> str:
+    return _texto("CLAPTRAP_QWEN_BACKEND", "vllm").lower()
+
+
+def _qwen_ruta_modelo() -> str:
+    valor = _texto("CLAPTRAP_QWEN_CKPT", "models/qwen_ft/checkpoint-epoch-4")
+    ruta = Path(valor).expanduser()
+    if not ruta.is_absolute():
+        ruta = RAIZ / ruta
+    return str(ruta)
+
+
+def _qwen_solicitud(texto: str) -> tuple[str, dict[str, object]]:
+    temperatura = float(_texto("CLAPTRAP_QWEN_TEMP", "0.6"))
+    repeticion = float(_texto("CLAPTRAP_QWEN_REP", "1.10"))
+    tope = min(512, max(96, int(len(texto) * 1.5)))
+    if _qwen_backend() == "legacy":
+        return (
+            f"{_qwen_url()}/tts",
+            {
+                "texto": texto,
+                "temperatura": temperatura,
+                "repeticion": repeticion,
+                "max_tokens": tope,
+            },
+        )
+    return (
+        f"{_qwen_url()}/v1/audio/speech",
+        {
+            "model": _qwen_ruta_modelo(),
+            "input": texto,
+            "voice": _texto("CLAPTRAP_QWEN_SPEAKER", "claptrap"),
+            "language": _texto("CLAPTRAP_QWEN_LANGUAGE", "Spanish"),
+            "task_type": "CustomVoice",
+            "temperature": temperatura,
+            "repetition_penalty": repeticion,
+            "max_new_tokens": tope,
+            "response_format": "wav",
+        },
+    )
+
+
+def _qwen_bytes(texto: str) -> bytes:
     import urllib.request
 
-    cuerpo = json.dumps({
-        "texto": texto,
-        "temperatura": float(_texto("CLAPTRAP_QWEN_TEMP", "0.6")),
-        "repeticion": float(_texto("CLAPTRAP_QWEN_REP", "1.10")),
-    }).encode("utf-8")
+    url, payload = _qwen_solicitud(texto)
     peticion = urllib.request.Request(
-        f"{_qwen_url()}/tts", data=cuerpo,
+        url,
+        data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(peticion, timeout=300) as respuesta:
         datos = respuesta.read()
     if len(datos) < 2000:
         raise ErrorMotor("El TTS de Qwen ha devuelto un audio vacio.")
+    return datos
+
+
+def _qwen_wav(texto: str, carpeta: Path) -> Path:
+    """Pide la frase al servidor Qwen3-TTS y la deja en un wav temporal."""
+    datos = _qwen_bytes(texto)
+    if not carpeta.is_dir():
+        raise ErrorMotor("La sesion se ha cerrado durante la sintesis.")
     destino = carpeta / f"qwen_{uuid.uuid4().hex}.wav"
     destino.write_bytes(datos)
     return destino
@@ -402,16 +498,25 @@ def frases_relleno() -> list[Path]:
 
 
 class Relleno:
-    """Elige frases de relleno al azar, sin repetir las ultimas."""
+    """Elige frases de relleno al azar, sin repetir las ultimas.
 
-    def __init__(self, memoria: int = 4) -> None:
+    Prefiere las frases largas (>= 1.1 s) para no encadenar 4 seguidas mientras
+    el modelo piensa; si no hay largas, usa cualquiera.
+    """
+
+    def __init__(self, memoria: int = 4, duracion_minima: float = 2.0) -> None:
         self.memoria = memoria
+        self.duracion_minima = duracion_minima
         self._usadas: list[str] = []
 
     def elegir(self) -> Path | None:
         disponibles = frases_relleno()
         if not disponibles:
             return None
+        if self.duracion_minima > 0:
+            largas = [p for p in disponibles if _duracion_wav(p) >= self.duracion_minima]
+            if largas:
+                disponibles = largas
         libres = [p for p in disponibles if p.name not in self._usadas] or disponibles
         import random
 
@@ -419,6 +524,16 @@ class Relleno:
         self._usadas.append(elegida.name)
         self._usadas = self._usadas[-self.memoria:]
         return elegida
+
+
+@lru_cache(maxsize=256)
+def _duracion_wav(ruta: Path) -> float:
+    try:
+        import soundfile as sf
+
+        return float(sf.info(str(ruta)).duration)
+    except Exception:  # noqa: BLE001 -- si no se puede leer, no filtramos
+        return 0.0
 
 
 def _sintetizar_sync(texto: str, voz: str, carpeta: Path) -> tuple[bytes, str]:
@@ -431,6 +546,8 @@ def _sintetizar_sync(texto: str, voz: str, carpeta: Path) -> tuple[bytes, str]:
         try:
             wav_qwen = _qwen_wav(texto, carpeta)
         except Exception as e:  # noqa: BLE001 -- si no esta, tiramos de edge-tts
+            if not carpeta.is_dir():
+                raise ErrorMotor("La sesion se ha cerrado durante la sintesis.") from e
             log.warning("Qwen3-TTS no responde (%s); tiro de edge-tts + Seed-VC", e)
         if wav_qwen is not None:
             try:
@@ -464,7 +581,6 @@ def _sintetizar_sync(texto: str, voz: str, carpeta: Path) -> tuple[bytes, str]:
 def precalentar_voz() -> None:
     """Deja cargados Whisper, Qwen y Seed-VC: sin esto el primer turno tarda ~15 s."""
     import socket
-    import urllib.request
 
     try:
         modulo_whisper = _importar("transcribir")
@@ -491,15 +607,10 @@ def precalentar_voz() -> None:
     else:
         log.info("no pude precalentar Seed-VC")
 
-    cuerpo = json.dumps({"texto": "Hola."}).encode("utf-8")
-    for intento in range(90):
+    # vLLM-Omni arranca mas lento que el servidor antiguo: damos hasta 3 min.
+    for intento in range(180):
         try:
-            pet = urllib.request.Request(
-                f"{_qwen_url()}/tts", data=cuerpo,
-                headers={"Content-Type": "application/json"},
-            )
-            with urllib.request.urlopen(pet, timeout=300) as r:
-                r.read()
+            _qwen_bytes("Hola.")
             log.info("Qwen3-TTS precalentado")
             break
         except Exception as e:  # noqa: BLE001

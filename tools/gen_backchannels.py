@@ -22,6 +22,9 @@ import soundfile as sf
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "asr"))
+sys.path.insert(0, str(ROOT / "server"))
+
+from motor import _qwen_bytes  # noqa: E402
 
 QWEN = os.environ.get("CLAPTRAP_QWEN_URL", "http://127.0.0.1:8760").rstrip("/")
 VC_HOST = os.environ.get("CLAPTRAP_VC_HOST", "127.0.0.1")
@@ -44,12 +47,7 @@ SONIDOS = [
 
 
 def pedir_qwen(texto: str) -> bytes:
-    cuerpo = json.dumps({"texto": texto}).encode("utf-8")
-    pet = urllib.request.Request(
-        f"{QWEN}/tts", data=cuerpo, headers={"Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(pet, timeout=300) as r:
-        return r.read()
+    return _qwen_bytes(texto)
 
 
 def convertir(origen: str, destino: str) -> None:

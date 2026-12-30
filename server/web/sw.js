@@ -1,7 +1,7 @@
 ﻿/* Service worker minimo: cachea los estaticos y NO toca /ws ni /api. */
 "use strict";
 
-const CACHE = "voicechat-v7";
+const CACHE = "voicechat-v11";
 const ESTATICOS = [
   "./",
   "./index.html",

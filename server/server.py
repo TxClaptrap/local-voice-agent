@@ -31,6 +31,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import shutil
 import sys
 import time
@@ -123,6 +124,11 @@ class Sesion:
         self.relleno = motor.Relleno()
         self.audio_real_emitidos = 0
         self.duracion_real_emitida = 0.0
+        self.reales_en_cliente = False
+        try:
+            self.max_rellenos = max(0, int(os.environ.get("CLAPTRAP_MAX_RELLENOS", "3")))
+        except ValueError:
+            self.max_rellenos = 3
 
     # -- salida ----------------------------------------------------------
     async def _enviar(self, datos: dict) -> None:
@@ -165,6 +171,8 @@ class Sesion:
             )
         elif tipo == "cancelar":
             await self.cancelar()
+        elif tipo == "reales":
+            self.reales_en_cliente = True
         elif tipo == "parcial":
             ident = datos.get("id")
             audio_b64 = datos.get("datos")
@@ -226,6 +234,7 @@ class Sesion:
             await asyncio.gather(*tareas, return_exceptions=True)
         self.tarea = None
         self.hijas.clear()
+        self.reales_en_cliente = False
         if avisar:
             await self._enviar({"tipo": "fin"})
 
@@ -256,6 +265,7 @@ class Sesion:
             await self._enviar({"tipo": "estado", "valor": "pensando"})
             self.audio_real_emitidos = 0
             self.duracion_real_emitida = 0.0
+            self.reales_en_cliente = False
             consuelo = asyncio.create_task(self._relleno_si_tarda())
             self._registrar(consuelo)
             consumidor = asyncio.create_task(self._consumir_audios(cola))
@@ -308,17 +318,16 @@ class Sesion:
 
         No es para tapar un hueco corto: es para que el silencio no se note
         mientras el modelo piensa y se genera la primera frase de verdad. Sigue
-        hasta que hay dos trozos reales emitidos (o termina el turno).
+        hasta que el cliente avisa de que ya reproduce reales (o termina el
+        turno), con un maximo de `max_rellenos` frases largas.
         """
         import soundfile as sf
 
         await asyncio.sleep(espera)
-        for _ in range(maximo):
+        for _ in range(min(maximo, self.max_rellenos)):
             if self.voz != "voz":
                 return  # con la voz rapida no tiene sentido el relleno de voz
-            if self.cerrada or (
-                self.audio_real_emitidos >= 2 and self.duracion_real_emitida >= 7.5
-            ):
+            if self.cerrada or self.reales_en_cliente:
                 return
             ruta = self.relleno.elegir()
             if ruta is None:

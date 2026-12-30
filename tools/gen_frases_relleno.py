@@ -20,6 +20,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "asr"))
+sys.path.insert(0, str(ROOT / "server"))
+
+from motor import _qwen_bytes  # noqa: E402
 
 QWEN = os.environ.get("CLAPTRAP_QWEN_URL", "http://127.0.0.1:8760").rstrip("/")
 VC_HOST = os.environ.get("CLAPTRAP_VC_HOST", "127.0.0.1")
@@ -52,13 +55,22 @@ FRASES = [
     "\u00a1Venga ya!",
 ]
 
+# Frases mas largas (2-3,5 s): con 1 o 2 se tapa la espera sin encadenar
+# cuatro frases cortas seguidas.
+FRASES_LARGAS = [
+    "A ver, a ver, que me pongo las gafas y lo miro con calma.",
+    "Espera un momento, que estoy arrancando los circuitos.",
+    "D\u00e9jame que consulte mis archivos, que aqu\u00ed hay mucho l\u00edo.",
+    "Un segundo, humano, que esto requiere un poco de ma\u00f1a.",
+    "Pues mira, estoy pensando y no es tan f\u00e1cil como parece.",
+    "Vale, vale, dame un momento que ya casi lo tengo.",
+    "\u00a1Oh! D\u00e9jame ver qu\u00e9 dicen mis circuitos sobre eso.",
+    "Esto hay que mirarlo con calma, que no es cualquier cosa.",
+]
+
 
 def pedir_qwen(texto: str) -> bytes:
-    cuerpo = json.dumps({"texto": texto}).encode("utf-8")
-    pet = urllib.request.Request(f"{QWEN}/tts", data=cuerpo,
-                                 headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(pet, timeout=300) as r:
-        return r.read()
+    return _qwen_bytes(texto)
 
 
 def convertir(origen: str, destino: str) -> None:
@@ -95,20 +107,29 @@ def main() -> int:
 
     whisper = cargar_modelo()
 
-    for i, texto in enumerate(FRASES, 1):
-        final = DESTINO / f"filler_{i:02d}.wav"
+    tareas = [
+        (f"filler_{i:02d}.wav", texto, 2.5)
+        for i, texto in enumerate(FRASES, 1)
+    ] + [
+        (f"filler_l{i:02d}.wav", texto, 3.8)
+        for i, texto in enumerate(FRASES_LARGAS, 1)
+    ]
+
+    for nombre, texto, max_dur in tareas:
+        final = DESTINO / nombre
         if final.is_file():
-            print(f"  {i:02d} ya estaba")
+            print(f"  {nombre} ya estaba")
             continue
+        etiqueta = nombre.replace("filler_", "").replace(".wav", "")
         ref = normalizar(texto)
         for intento in range(1, INTENTOS + 1):
-            crudo = TEMP / f"crudo_{i:02d}_{intento}.wav"
-            convertido = TEMP / f"conv_{i:02d}_{intento}.wav"
+            crudo = TEMP / f"crudo_{etiqueta}_{intento}.wav"
+            convertido = TEMP / f"conv_{etiqueta}_{intento}.wav"
             try:
                 crudo.write_bytes(pedir_qwen(texto))
                 convertir(str(crudo), str(convertido))
             except Exception as e:  # noqa: BLE001
-                print(f"  {i:02d}.{intento} fallo motor: {e}")
+                print(f"  {etiqueta}.{intento} fallo motor: {e}")
                 continue
 
             segmentos, _ = whisper.transcribe(str(convertido), language="es",
@@ -118,11 +139,11 @@ def main() -> int:
             aciertos = sum(1 for w in hip if w in ref)
             ratio = aciertos / max(len(ref), 1)
             dur = sf.info(str(convertido)).duration
-            if ratio >= 0.6 and dur <= 2.5:
+            if ratio >= 0.6 and dur <= max_dur:
                 os.replace(convertido, final)
-                print(f"  {i:02d} OK {dur:4.2f}s | {texto} -> '{oido}'")
+                print(f"  {etiqueta} OK {dur:4.2f}s | {texto} -> '{oido}'")
                 break
-            print(f"  {i:02d}.{intento} descartada ({ratio:.0%}): '{oido}'")
+            print(f"  {etiqueta}.{intento} descartada ({ratio:.0%}, {dur:.2f}s): '{oido}'")
 
     total = len(list(DESTINO.glob("*.wav")))
     print(f"\n{total} frases en {DESTINO}")

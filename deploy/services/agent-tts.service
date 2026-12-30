@@ -6,7 +6,7 @@ After=network.target
 Type=simple
 WorkingDirectory=@ROOT@
 EnvironmentFile=@ROOT@/.env
-ExecStart=@ROOT@/.venv-tts/bin/python @ROOT@/tts/qwen_server.py
+ExecStart=@ROOT@/.venv-vllm/bin/vllm serve @ROOT@/models/qwen_ft/checkpoint-epoch-4 --deploy-config @ROOT@/deploy/vllm_qwen3_tts.yaml --omni --host 127.0.0.1 --port 8760 --trust-remote-code
 Restart=on-failure
 RestartSec=5
 # La GPU es un recurso compartido: sin prioridad agresiva.

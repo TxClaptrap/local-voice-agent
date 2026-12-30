@@ -4,14 +4,19 @@
 #   bash deploy/install.sh              # base (webapp + seed-vc + qwen)
 #   bash deploy/install.sh --pipecat    # ademas el extra de la fase 2
 #
-# Crea tres entornos virtuales e instala dependencias VERIFICADAS (ver
-# MIGRACION-WSL.md). No descarga modelos: eso es deploy/descargar_modelos.py.
+# Crea cuatro entornos virtuales e instala dependencias VERIFICADAS:
+# .venv (webapp+ASR), .venv-vc (Seed-VC), .venv-tts (Qwen legacy) y
+# .venv-vllm (Qwen servido con vLLM-Omni). No descarga modelos: eso es
+# deploy/descargar_modelos.py.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 CON_PIPECAT=0
 [ "${1:-}" = "--pipecat" ] && CON_PIPECAT=1
+
+UV_BIN="$(command -v uv 2>/dev/null || true)"
+[ -z "$UV_BIN" ] && [ -x "$HOME/.local/bin/uv" ] && UV_BIN="$HOME/.local/bin/uv"
 
 PY="${CLAPTRAP_PYTHON:-python3.12}"
 if ! command -v "$PY" >/dev/null 2>&1; then
@@ -114,6 +119,26 @@ crear_venv .venv-tts
     --index-url https://download.pytorch.org/whl/cu128
 .venv-tts/bin/python -m pip install -q "qwen-tts==0.1.1" soundfile numpy
 
+echo
+echo "== 4b/6  vLLM-Omni (.venv-vllm) =="
+if [ -n "$UV_BIN" ]; then
+    if [ -x .venv-vllm/bin/python ]; then
+        echo "  .venv-vllm ya existe"
+    else
+        echo "  creando .venv-vllm"
+        "$UV_BIN" venv --python 3.12 --seed .venv-vllm
+    fi
+    "$UV_BIN" pip install --python .venv-vllm/bin/python -q \
+        "vllm==0.34.0" --torch-backend=cu130
+    "$UV_BIN" pip install --python .venv-vllm/bin/python -q "vllm-omni==0.34.0"
+    "$UV_BIN" pip check --python .venv-vllm/bin/python
+else
+    echo "  AVISO: falta uv; instala uv y ejecuta:"
+    echo "    uv venv --python 3.12 --seed .venv-vllm"
+    echo "    uv pip install --python .venv-vllm/bin/python vllm==0.34.0 --torch-backend=cu130"
+    echo "    uv pip install --python .venv-vllm/bin/python vllm-omni==0.34.0"
+fi
+
 if [ "$CON_PIPECAT" = "1" ]; then
     echo
     echo "== 4b/6  extra fase 2: Pipecat (.venv-tts) =="
@@ -126,7 +151,10 @@ echo "== 5/6  comprobacion de CUDA =="
 .venv-tts/bin/python -c "import torch; print('  qwen    torch', torch.__version__, 'cuda', torch.cuda.is_available())"
 .venv/bin/python -c "import fastapi, faster_whisper, pygame; print('  webapp imports OK')"
 .venv-vc/bin/python -c "import seed_vc.inference; print('  seed_vc imports OK')"
-.venv-tts/bin/python -c "import qwen_tts; print('  qwen_tts imports OK')"
+.venv-tts/bin/python -c "import qwen_tts; print('  qwen_tts legacy imports OK')"
+if [ -x .venv-vllm/bin/python ]; then
+    .venv-vllm/bin/python -c "import torch, vllm, vllm_omni; print('  vllm', vllm.__version__, 'torch', torch.__version__)"
+fi
 
 echo
 echo "== 6/6  configuracion y servicios =="
