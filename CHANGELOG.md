@@ -6,6 +6,8 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-30
+
 ### Added
 - Estructura inicial del repositorio: `tts/`, `server/`, `asr/`, `cli/`,
   `tools/`, `certs/`, `deploy/` y `assets/`.
@@ -37,3 +39,10 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - `faster-whisper` con PyAV 19 (`av==18.1.1`).
 - ASR en GPU en Linux: librerías CUDA 12 de CTranslate2 instaladas y precargadas.
 - Fallback de voz genérica cuando fallaba la voz entrenada.
+
+### Security
+- Repositorio saneado: sin claves, `.env`, pesos, datasets, wavs de voz, IPs
+  privadas, certificados locales ni rutas personales.
+
+[Unreleased]: https://github.com/TxClaptrap/local-voice-agent/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/TxClaptrap/local-voice-agent/releases/tag/v0.1.0
