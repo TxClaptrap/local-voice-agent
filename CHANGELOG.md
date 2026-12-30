@@ -6,6 +6,10 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Fixed
+- El servidor web precarga Whisper al arrancar para que el primer turno tras
+  un reinicio no pague la carga del modelo ASR (~2-3 s).
+
 ## [0.1.0] - 2026-12-30
 
 ### Added

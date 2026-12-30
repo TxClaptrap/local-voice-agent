@@ -452,9 +452,15 @@ def _sintetizar_sync(texto: str, voz: str, carpeta: Path) -> tuple[bytes, str]:
 
 
 def precalentar_voz() -> None:
-    """Deja cargados Qwen y Seed-VC: sin esto la primera frase tarda ~15 s."""
+    """Deja cargados Whisper, Qwen y Seed-VC: sin esto el primer turno tarda ~15 s."""
     import socket
     import urllib.request
+
+    try:
+        _importar("transcribir").cargar_modelo()
+        log.info("Whisper precalentado")
+    except Exception as e:  # noqa: BLE001
+        log.info("no pude precalentar Whisper (%s)", e)
 
     for intento in range(90):
         try:
