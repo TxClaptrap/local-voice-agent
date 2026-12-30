@@ -103,14 +103,14 @@ def cargar_modelo(nombre: str = MODELO_POR_DEFECTO):
 
 
 def transcribir(ruta: str, idioma: str = IDIOMA_POR_DEFECTO,
-                modelo: str = MODELO_POR_DEFECTO) -> str:
+                modelo: str = MODELO_POR_DEFECTO, rapido: bool = False) -> str:
     """Transcribe un audio (ogg/opus/mp3/wav/m4a...) y devuelve el texto."""
     m = cargar_modelo(modelo)
     segmentos, info = m.transcribe(
         ruta,
         language=idioma,
-        vad_filter=True,
-        beam_size=5,
+        vad_filter=not rapido,
+        beam_size=1 if rapido else 5,
     )
     texto = "".join(seg.text for seg in segmentos).strip()
     return texto

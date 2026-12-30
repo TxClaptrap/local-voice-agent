@@ -1,10 +1,11 @@
 ﻿/* Service worker minimo: cachea los estaticos y NO toca /ws ni /api. */
 "use strict";
 
-const CACHE = "claptrap-voicechat-v5";
+const CACHE = "voicechat-v6";
 const ESTATICOS = [
   "./",
   "./index.html",
+  "./logica.js",
   "./app.js",
   "./style.css",
   "./manifest.webmanifest",

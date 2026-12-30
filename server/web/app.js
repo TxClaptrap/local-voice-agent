@@ -20,6 +20,9 @@ const ui = {
 
 const CLAVE_VOZ = "voicechat.voz3";
 const CLAVE_MODELO = "voicechat.modelo";
+const SILENCIO_BASE_MS = 500;
+const SILENCIO_CONECTOR_MS = 1500;
+const PARCIAL_PEDIR_MS = 350;
 
 // WAV de 1 muestra en silencio: sirve para desbloquear el audio en iOS.
 const SILENCIO =
@@ -51,6 +54,14 @@ const estado = {
   voz: "voz",
   modelo: "",
   instalacion: null,
+  backchannel: {
+    sonidos: [],
+    ultimo: null,
+    audio: null,
+    reproduciendo: false,
+  },
+  bufferReal: [],
+  realesIniciados: false,
   vad: {
     activo: false,
     ctx: null,
@@ -61,6 +72,12 @@ const estado = {
     hablando: false,
     ultimoRuido: 0,
     candidatoDesde: 0,
+    vozDesde: 0,
+    backchannelHecho: false,
+    parcialId: 0,
+    parcialPedido: false,
+    parcialDecision: "",
+    parcialEsperaHasta: 0,
     umbral: 0.018,
     umbralHablando: 0.055,
     silencioMs: 750,
@@ -173,20 +190,76 @@ function desbloquearAudio() {
   estado.desbloqueado = true;
 }
 
-function encolarAudio(b64, formato) {
+function crearUrlAudio(b64, formato) {
+  const tipo = formato === "wav" ? "audio/wav" : "audio/mpeg";
+  const blob = new Blob([base64ABytes(b64)], { type: tipo });
+  return URL.createObjectURL(blob);
+}
+
+function iniciarReales() {
+  if (estado.grabando || estado.bufferReal.length === 0) {
+    return;
+  }
+  estado.realesIniciados = true;
+  pararReproduccion(); // los reales mandan: fuera rellenos actuales/encolados
+  for (const item of estado.bufferReal.splice(0)) {
+    estado.cola.push(crearUrlAudio(item.b64, item.formato));
+  }
+  reproducirSiguiente();
+}
+
+function soltarRealesAlFin() {
+  if (estado.bufferReal.length > 0) {
+    iniciarReales();
+  }
+}
+
+function reiniciarAudioTurno() {
+  pararReproduccion();
+  estado.bufferReal.length = 0;
+  estado.realesIniciados = false;
+}
+
+function encolarAudio(b64, formato, origen, duracion) {
   if (estado.grabando) {
     return; // barge-in: mientras hablas, lo que llegue tarde se descarta
   }
-  const tipo = formato === "wav" ? "audio/wav" : "audio/mpeg";
-  const blob = new Blob([base64ABytes(b64)], { type: tipo });
-  estado.cola.push(URL.createObjectURL(blob));
-  reproducirSiguiente();
+  if (origen === "relleno") {
+    if (!LogicaVoz.aceptarRelleno({ realesIniciados: estado.realesIniciados })) {
+      return; // ya arrancaron los reales
+    }
+    pararBackchannel();
+    estado.cola.push(crearUrlAudio(b64, formato));
+    reproducirSiguiente();
+    return;
+  }
+  if (estado.voz !== "voz") {
+    pararBackchannel();
+    estado.cola.push(crearUrlAudio(b64, formato));
+    reproducirSiguiente();
+    return;
+  }
+  if (estado.realesIniciados) {
+    pararBackchannel();
+    estado.cola.push(crearUrlAudio(b64, formato));
+    reproducirSiguiente();
+    return;
+  }
+  estado.bufferReal.push({ b64, formato, duracion: Number(duracion) || 0 });
+  const duracionBufferMs = estado.bufferReal.reduce(
+    (total, item) => total + (item.duracion || 0) * 1000,
+    0,
+  );
+  if (LogicaVoz.debeSoltarReales(estado.bufferReal.length, false, duracionBufferMs)) {
+    iniciarReales();
+  }
 }
 
 function reproducirSiguiente() {
   if (estado.actual || estado.cola.length === 0) {
     return;
   }
+  pararBackchannel();
   const url = estado.cola.shift();
   const audio = new Audio(url);
   estado.actual = { audio, url };
@@ -208,6 +281,7 @@ function reproducirSiguiente() {
 }
 
 function pararReproduccion() {
+  pararBackchannel();
   if (estado.actual) {
     try {
       estado.actual.audio.pause();
@@ -219,6 +293,58 @@ function pararReproduccion() {
   }
   estado.cola.forEach((url) => URL.revokeObjectURL(url));
   estado.cola.length = 0;
+}
+
+function pararBackchannel() {
+  const bc = estado.backchannel;
+  if (bc.audio) {
+    try {
+      bc.audio.pause();
+    } catch (e) {
+      /* da igual */
+    }
+    bc.audio = null;
+  }
+  bc.reproduciendo = false;
+}
+
+function reproducirBackchannel() {
+  const bc = estado.backchannel;
+  const url = LogicaVoz.elegirBackchannel(bc.sonidos, bc.ultimo);
+  if (!url) {
+    return;
+  }
+  bc.ultimo = url;
+  const audio = new Audio(url);
+  bc.audio = audio;
+  bc.reproduciendo = true;
+  const soltar = () => {
+    if (bc.audio === audio) {
+      bc.audio = null;
+      bc.reproduciendo = false;
+    }
+  };
+  audio.onended = soltar;
+  audio.onerror = soltar;
+  const intento = audio.play();
+  if (intento && typeof intento.catch === "function") {
+    intento.catch(soltar);
+  }
+}
+
+async function cargarBackchannels() {
+  try {
+    const respuesta = await fetch("./api/backchannels", { cache: "no-store" });
+    if (!respuesta.ok) {
+      return;
+    }
+    const datos = await respuesta.json();
+    if (Array.isArray(datos.sonidos)) {
+      estado.backchannel.sonidos = datos.sonidos;
+    }
+  } catch (e) {
+    /* sin backchannels se sigue funcionando igual */
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -308,7 +434,10 @@ function gestionarMensaje(datos) {
       break;
     case "audio":
       cerrarBurbuja();
-      encolarAudio(datos.datos, datos.formato);
+      encolarAudio(datos.datos, datos.formato, datos.origen, datos.duracion);
+      break;
+    case "parcial":
+      gestionarParcial(datos);
       break;
     case "estado":
       if (datos.valor === "transcribiendo" || datos.valor === "pensando") {
@@ -321,7 +450,10 @@ function gestionarMensaje(datos) {
       cerrarBurbuja();
       // Si estas grabando, el "fin" es del turno anterior: no toques el estado.
       if (!estado.grabando) {
-        pintarEstado("listo");
+        soltarRealesAlFin();
+        if (!estado.actual && estado.cola.length === 0) {
+          pintarEstado("listo");
+        }
       }
       break;
     case "error":
@@ -363,6 +495,9 @@ function enviarAudio(blob) {
     pintarEstado("listo");
     return;
   }
+  estado.bufferReal.length = 0;
+  estado.realesIniciados = false;
+  reiniciarParcial();
   estado.ws.send(blob);
   pintarEstado("transcribiendo");
 }
@@ -373,7 +508,8 @@ async function empezarGrabacion() {
   }
   estado.quieroGrabar = true;
   desbloquearAudio();
-  pararReproduccion();
+  reiniciarAudioTurno();
+  reiniciarParcial();
   enviarJson({ tipo: "cancelar" });
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -446,6 +582,7 @@ async function empezarGrabacion() {
 
 function pararGrabacion() {
   estado.quieroGrabar = false;
+  reiniciarParcial();
   if (!estado.grabando || !estado.grabador) {
     return;
   }
@@ -459,6 +596,7 @@ function pararGrabacion() {
 
 function pararTodo() {
   estado.quieroGrabar = false;
+  reiniciarParcial();
   if (estado.grabando && estado.grabador) {
     estado.descartar = true; // corta en seco: este audio no se envia
     try {
@@ -468,7 +606,7 @@ function pararTodo() {
       estado.descartar = false;
     }
   }
-  pararReproduccion();
+  reiniciarAudioTurno();
   enviarJson({ tipo: "cancelar" });
   cerrarBurbuja();
   pintarEstado("listo");
@@ -528,6 +666,12 @@ async function vadArrancar() {
   estado.vad.hablando = false;
   estado.vad.ultimoRuido = 0;
   estado.vad.candidatoDesde = 0;
+  estado.vad.vozDesde = 0;
+  estado.vad.backchannelHecho = false;
+  estado.vad.parcialId += 1;
+  estado.vad.parcialPedido = false;
+  estado.vad.parcialDecision = "";
+  estado.vad.parcialEsperaHasta = 0;
   estado.vad.activo = true;
   estado.vad.intervalo = setInterval(vadTick, 60);
   vadPintar(true);
@@ -548,6 +692,7 @@ function vadParar() {
   if (estado.vad.flujo) {
     estado.vad.flujo.getTracks().forEach((p) => p.stop());
   }
+  estado.vad.parcialId += 1;
   estado.vad = Object.assign(estado.vad, {
     activo: false,
     ctx: null,
@@ -556,8 +701,86 @@ function vadParar() {
     datos: null,
     intervalo: null,
     hablando: false,
+    parcialPedido: false,
+    parcialDecision: "",
+    parcialEsperaHasta: 0,
   });
   vadPintar(false);
+}
+
+function reiniciarParcial() {
+  const v = estado.vad;
+  v.parcialId += 1;
+  v.parcialPedido = false;
+  v.parcialDecision = "";
+  v.parcialEsperaHasta = 0;
+}
+
+function pedirParcial() {
+  const v = estado.vad;
+  if (v.parcialPedido || !estado.grabador || !estado.trozos.length) {
+    return false;
+  }
+  const tipo = estado.grabador.mimeType || "audio/webm";
+  const blob = new Blob(estado.trozos, { type: tipo });
+  if (blob.size < 1200 || blob.size > 24 * 1024 * 1024) {
+    return false;
+  }
+  v.parcialPedido = true;
+  v.parcialDecision = "";
+  const id = ++v.parcialId;
+  v.parcialEsperaHasta = v.ultimoRuido + SILENCIO_CONECTOR_MS; // tope si no vuelve
+  const fallar = () => {
+    if (estado.vad.parcialId === id) {
+      estado.vad.parcialPedido = false;
+      estado.vad.parcialDecision = "esperar";
+      estado.vad.parcialEsperaHasta = estado.vad.ultimoRuido + 750;
+    }
+  };
+  blob
+    .arrayBuffer()
+    .then((buffer) => {
+      if (estado.vad.parcialId !== id) {
+        return;
+      }
+      const bytes = new Uint8Array(buffer);
+      let binario = "";
+      const paso = 0x8000;
+      for (let i = 0; i < bytes.length; i += paso) {
+        binario += String.fromCharCode.apply(null, bytes.subarray(i, i + paso));
+      }
+      if (!enviarJson({ tipo: "parcial", id, datos: btoa(binario) })) {
+        fallar();
+      }
+    })
+    .catch(fallar);
+  return true;
+}
+
+function gestionarParcial(datos) {
+  const v = estado.vad;
+  if (!v.activo || !v.hablando || !estado.grabando) {
+    return;
+  }
+  if (datos.id !== v.parcialId || v.parcialDecision) {
+    return;
+  }
+  const texto = String(datos.texto || "").trim();
+  if (!texto) {
+    v.parcialDecision = "esperar";
+    v.parcialEsperaHasta = v.ultimoRuido + 750;
+    return;
+  }
+  if (LogicaVoz.esConector(texto)) {
+    v.parcialDecision = "esperar";
+    v.parcialEsperaHasta =
+      v.ultimoRuido + LogicaVoz.silencioObjetivoMs(texto, {
+        baseMs: SILENCIO_BASE_MS,
+        conectorMs: SILENCIO_CONECTOR_MS,
+      });
+  } else {
+    v.parcialDecision = "cerrar";
+  }
 }
 
 function vadTick() {
@@ -572,25 +795,62 @@ function vadTick() {
   }
   const rms = Math.sqrt(suma / v.datos.length);
   const ahora = performance.now();
-  const hablandoYo = Boolean(estado.actual) || estado.cola.length > 0;
-  const umbral = hablandoYo ? v.umbralHablando : v.umbral;
+  const asistenteHablando = Boolean(estado.actual) || estado.cola.length > 0;
+  const umbral = LogicaVoz.umbralVad({
+    asistenteHablando,
+    backchannelSonando: estado.backchannel.reproduciendo,
+    umbral: v.umbral,
+    umbralHablando: v.umbralHablando,
+  });
 
   if (rms > umbral) {
     v.ultimoRuido = ahora;
+    if (v.parcialPedido || v.parcialDecision || v.parcialEsperaHasta) {
+      reiniciarParcial();
+    }
     if (!v.candidatoDesde) {
       v.candidatoDesde = ahora;
     }
     // pide 180 ms de voz seguida para no dispararse con un golpe de mesa
     if (!v.hablando && !estado.grabando && ahora - v.candidatoDesde > 180) {
       v.hablando = true;
+      v.vozDesde = v.candidatoDesde;
+      v.backchannelHecho = false;
       empezarGrabacion(); // hace barge-in y corta la reproduccion
+    }
+    if (
+      v.hablando &&
+      LogicaVoz.debeDispararBackchannel({
+        msVoz: ahora - v.vozDesde,
+        asistenteHablando,
+        yaDisparado: v.backchannelHecho,
+      })
+    ) {
+      v.backchannelHecho = true;
+      reproducirBackchannel();
     }
   } else {
     v.candidatoDesde = 0;
-    if (v.hablando && ahora - v.ultimoRuido > v.silencioMs) {
-      v.hablando = false;
-      if (estado.grabando) {
-        pararGrabacion();
+    if (v.hablando && !estado.backchannel.reproduciendo) {
+      const silencio = ahora - v.ultimoRuido;
+      if (!v.parcialPedido && !v.parcialDecision && silencio >= PARCIAL_PEDIR_MS) {
+        if (!pedirParcial()) {
+          v.parcialDecision = "esperar";
+          v.parcialEsperaHasta = v.ultimoRuido + 750;
+        }
+      }
+      const decidido =
+        (v.parcialDecision === "cerrar" && silencio >= SILENCIO_BASE_MS) ||
+        ((v.parcialDecision === "esperar" ||
+          (v.parcialPedido && !v.parcialDecision)) &&
+          ahora >= v.parcialEsperaHasta);
+      if (decidido) {
+        v.hablando = false;
+        v.backchannelHecho = false;
+        reiniciarParcial();
+        if (estado.grabando) {
+          pararGrabacion();
+        }
       }
     }
   }
@@ -774,6 +1034,7 @@ async function arrancar() {
   atarEventos();
   pintarEstado("listo");
   await cargarInfo();
+  await cargarBackchannels();
   conectar();
   registrarServiceWorker();
 }

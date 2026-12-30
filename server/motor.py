@@ -240,7 +240,7 @@ def _a_wav(origen: Path, destino: Path | None = None) -> Path:
     return destino
 
 
-def _transcribir_sync(ruta: Path, idioma: str | None) -> str:
+def _transcribir_sync(ruta: Path, idioma: str | None, rapido: bool = False) -> str:
     modulo = _importar("transcribir")
     preparado = ruta
     try:
@@ -250,7 +250,9 @@ def _transcribir_sync(ruta: Path, idioma: str | None) -> str:
     except Exception as e:  # noqa: BLE001 -- mejor intentarlo tal cual
         log.warning("normalizacion de audio fallida (%s); voy con el original", e)
     try:
-        opciones = {"idioma": idioma} if idioma else {}
+        opciones: dict[str, object] = {"idioma": idioma} if idioma else {}
+        if rapido:
+            opciones["rapido"] = True
         texto = modulo.transcribir(str(preparado), **opciones)
     finally:
         if preparado != ruta:
@@ -258,12 +260,17 @@ def _transcribir_sync(ruta: Path, idioma: str | None) -> str:
     return (texto or "").strip()
 
 
-async def transcribir_audio(ruta: Path, idioma: str | None = None) -> str:
-    """Transcribe un audio sin bloquear el bucle de eventos."""
+async def transcribir_audio(ruta: Path, idioma: str | None = None,
+                            rapido: bool = False) -> str:
+    """Transcribe un audio sin bloquear el bucle de eventos.
+
+    `rapido=True` usa beam 1 y sin VAD: es para el endpointing parcial, no para
+    la transcripcion final del turno.
+    """
     if not ruta.is_file() or ruta.stat().st_size < 1024:
         raise ErrorMotor("El audio ha llegado vacio o demasiado corto.")
     try:
-        return await asyncio.to_thread(_transcribir_sync, ruta, idioma)
+        return await asyncio.to_thread(_transcribir_sync, ruta, idioma, rapido)
     except ErrorMotor:
         raise
     except Exception as e:
@@ -460,7 +467,11 @@ def precalentar_voz() -> None:
     import urllib.request
 
     try:
-        _importar("transcribir").cargar_modelo()
+        modulo_whisper = _importar("transcribir")
+        modulo_whisper.cargar_modelo()
+        ref = RAIZ / "assets" / "ref" / "claptrap_ref.wav"
+        if ref.is_file():
+            modulo_whisper.transcribir(str(ref), rapido=True)
         log.info("Whisper precalentado")
     except Exception as e:  # noqa: BLE001
         log.info("no pude precalentar Whisper (%s)", e)

@@ -6,9 +6,29 @@ y versionado [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Added
+- Fase A1 backchannels: `tools/gen_backchannels.py` genera 6 sonidos cortos
+  (0.31-0.58 s) con Qwen + Seed-VC y los valida con Whisper; el cliente los
+  pide a `/api/backchannels` y los dispara tras 1.5 s de voz continua sin el
+  asistente hablando, sin repetir el anterior.
+- Fase A2 endpointing semántico: petición `parcial` por WebSocket (Whisper con
+  `rapido=True`, beam 1 y sin VAD); el cliente pide el parcial a los 350 ms de
+  silencio, cierra a los 500 ms si la frase está acabada y espera hasta 1.5 s
+  si termina en conector.
+- Fase A3 buffer de arranque: el servidor marca `origen` (`relleno`/`real`) y
+  `duracion`; mantiene rellenos hasta tener 2 reales y 7.5 s de colchón. El
+  cliente reproduce rellenos al momento y retiene los reales hasta 2 trozos y
+  7.5 s (o `fin`).
+- Fase A4 banco de pruebas `tests/bench_ws.py` (10 turnos por WebSocket,
+  latencia por mensaje, huecos simulados, cortes y barge-in) y pruebas Node
+  (`tests/test_logica_cliente.cjs`) y Python (`tests/test_*.py`).
+- `asr/transcribir.py` acepta `rapido=True` para transcripciones parciales.
+
 ### Fixed
-- El servidor web precarga Whisper al arrancar para que el primer turno tras
-  un reinicio no pague la carga del modelo ASR (~2-3 s).
+- El servidor web precarga Whisper al arrancar (con una transcripción real) y
+  el primer relleno sale a los 0.25 s: primer sonido 0.38-0.43 s y ASR caliente
+  0.12-0.16 s.
+- Cola de audio sin huecos >300 ms en 10/10 turnos de banco (antes 7/10).
 
 ## [0.1.0] - 2026-12-30
 

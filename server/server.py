@@ -70,6 +70,30 @@ def _extension(datos: bytes) -> str:
     return "webm"
 
 
+def _duracion_audio(datos: bytes, formato: str) -> float:
+    """Duracion en segundos de un audio (0.0 si no se puede leer)."""
+    try:
+        if formato == "wav":
+            import io
+            import wave
+
+            with wave.open(io.BytesIO(datos), "rb") as w:
+                return float(w.getnframes() / float(w.getframerate()))
+        import tempfile
+
+        with tempfile.NamedTemporaryFile(suffix=f".{formato}") as tmp:
+            tmp.write(datos)
+            tmp.flush()
+            import av
+
+            with av.open(tmp.name) as contenedor:
+                if contenedor.duration:
+                    return float(contenedor.duration / av.time_base)
+    except Exception:  # noqa: BLE001
+        return 0.0
+    return 0.0
+
+
 def _voz_valida(voz: str) -> bool:
     return voz in motor.VOCES_IDS or voz in motor.ALIAS_VOZ
 
@@ -97,7 +121,8 @@ class Sesion:
         self.cerrada = False
         self.carpeta = motor.CARPETA_TEMP / f"sesion_{uuid.uuid4().hex}"
         self.relleno = motor.Relleno()
-        self.audio_enviado = False
+        self.audio_real_emitidos = 0
+        self.duracion_real_emitida = 0.0
 
     # -- salida ----------------------------------------------------------
     async def _enviar(self, datos: dict) -> None:
@@ -140,6 +165,16 @@ class Sesion:
             )
         elif tipo == "cancelar":
             await self.cancelar()
+        elif tipo == "parcial":
+            ident = datos.get("id")
+            audio_b64 = datos.get("datos")
+            if (
+                isinstance(audio_b64, str)
+                and audio_b64
+                and len(audio_b64) <= int(MAX_AUDIO_BYTES * 1.4)
+            ):
+                tarea = asyncio.create_task(self._parcial(audio_b64, ident))
+                self._registrar(tarea)
         elif tipo == "ping":
             await self._enviar({"tipo": "pong"})
 
@@ -158,6 +193,29 @@ class Sesion:
         ruta = self.carpeta / f"turno_{int(time.time() * 1000)}.{_extension(datos)}"
         ruta.write_bytes(datos)
         self.tarea = asyncio.create_task(self._turno(ruta))
+
+    async def _parcial(self, audio_b64: str, ident: object) -> None:
+        """Transcribe una copia del audio para decidir el endpointing (best-effort)."""
+        try:
+            datos = base64.b64decode(audio_b64)
+        except Exception:  # noqa: BLE001
+            return
+        if len(datos) < 1200 or len(datos) > MAX_AUDIO_BYTES:
+            return
+        self.carpeta.mkdir(parents=True, exist_ok=True)
+        ruta = self.carpeta / f"parcial_{uuid.uuid4().hex}.{_extension(datos)}"
+        ruta.write_bytes(datos)
+        try:
+            texto = await motor.transcribir_audio(ruta, rapido=True)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001 -- el parcial es opcional
+            log.info("transcripcion parcial fallida: %s", e)
+            return
+        finally:
+            ruta.unlink(missing_ok=True)
+        if not self.cerrada:
+            await self._enviar({"tipo": "parcial", "id": ident, "texto": texto})
 
     async def cancelar(self, avisar: bool = True) -> None:
         """Corta generacion, TTS y envio de audio del turno en curso."""
@@ -180,6 +238,7 @@ class Sesion:
     async def _turno(self, ruta: Path) -> None:
         cola: asyncio.Queue = asyncio.Queue()
         consumidor: asyncio.Task | None = None
+        consuelo: asyncio.Task | None = None
         try:
             await self._enviar({"tipo": "estado", "valor": "transcribiendo"})
             texto = await motor.transcribir_audio(ruta)
@@ -195,7 +254,8 @@ class Sesion:
             mensajes += self.historial[-tope:]
 
             await self._enviar({"tipo": "estado", "valor": "pensando"})
-            self.audio_enviado = False
+            self.audio_real_emitidos = 0
+            self.duracion_real_emitida = 0.0
             consuelo = asyncio.create_task(self._relleno_si_tarda())
             self._registrar(consuelo)
             consumidor = asyncio.create_task(self._consumir_audios(cola))
@@ -235,17 +295,20 @@ class Sesion:
         finally:
             if consumidor and not consumidor.done():
                 consumidor.cancel()
+            if consuelo and not consuelo.done():
+                consuelo.cancel()
             ruta.unlink(missing_ok=True)
 
     def _registrar(self, tarea: asyncio.Task) -> None:
         self.hijas.add(tarea)
         tarea.add_done_callback(self.hijas.discard)
 
-    async def _relleno_si_tarda(self, espera: float = 0.4, maximo: int = 6) -> None:
+    async def _relleno_si_tarda(self, espera: float = 0.25, maximo: int = 60) -> None:
         """Si la respuesta no ha empezado a sonar, encadena frases de relleno.
 
         No es para tapar un hueco corto: es para que el silencio no se note
-        mientras el modelo piensa y se genera la primera frase de verdad.
+        mientras el modelo piensa y se genera la primera frase de verdad. Sigue
+        hasta que hay dos trozos reales emitidos (o termina el turno).
         """
         import soundfile as sf
 
@@ -253,7 +316,9 @@ class Sesion:
         for _ in range(maximo):
             if self.voz != "voz":
                 return  # con la voz rapida no tiene sentido el relleno de voz
-            if self.cerrada or self.audio_enviado:
+            if self.cerrada or (
+                self.audio_real_emitidos >= 2 and self.duracion_real_emitida >= 7.5
+            ):
                 return
             ruta = self.relleno.elegir()
             if ruta is None:
@@ -263,16 +328,16 @@ class Sesion:
                 duracion = sf.info(str(ruta)).duration
             except (OSError, RuntimeError):
                 return
-            self.audio_enviado = True
             await self._enviar({"tipo": "estado", "valor": "hablando"})
             await self._enviar(
                 {
                     "tipo": "audio",
                     "formato": "wav",
+                    "origen": "relleno",
+                    "duracion": round(duracion, 3),
                     "datos": base64.b64encode(datos).decode("ascii"),
                 }
             )
-            self.audio_enviado = False
             await asyncio.sleep(max(0.25, duracion - 0.15))
 
     def _lanzar_tts(self, frase: str, cola: asyncio.Queue) -> None:
@@ -281,6 +346,18 @@ class Sesion:
         )
         self._registrar(tarea)
         cola.put_nowait(tarea)
+
+    async def _enviar_audio(self, datos: bytes, formato: str) -> None:
+        await self._enviar({"tipo": "estado", "valor": "hablando"})
+        await self._enviar(
+            {
+                "tipo": "audio",
+                "formato": formato,
+                "origen": "real",
+                "duracion": round(_duracion_audio(datos, formato), 3),
+                "datos": base64.b64encode(datos).decode("ascii"),
+            }
+        )
 
     async def _consumir_audios(self, cola: asyncio.Queue) -> None:
         """Espera las frases en orden y las manda en cuanto estan listas."""
@@ -296,15 +373,10 @@ class Sesion:
                 log.warning("frase sin voz: %s", e)
                 await self._error(f"Una frase se ha quedado sin voz ({type(e).__name__}).")
                 continue
-            await self._enviar({"tipo": "estado", "valor": "hablando"})
-            self.audio_enviado = True
-            await self._enviar(
-                {
-                    "tipo": "audio",
-                    "formato": formato,
-                    "datos": base64.b64encode(datos).decode("ascii"),
-                }
-            )
+            dur = _duracion_audio(datos, formato)
+            self.audio_real_emitidos += 1
+            self.duracion_real_emitida += dur
+            await self._enviar_audio(datos, formato)
 
 
 # ---------------------------------------------------------------------------
@@ -333,12 +405,28 @@ async def info() -> dict[str, object]:
     }
 
 
+@app.get("/api/backchannels")
+async def backchannels() -> dict[str, object]:
+    """Lista de sonidos cortos disponibles en assets/backchannels/."""
+    carpeta = motor.RAIZ / "assets" / "backchannels"
+    if not carpeta.is_dir():
+        return {"sonidos": []}
+    sonidos = sorted(carpeta.glob("backchannel_*.wav"))
+    return {"sonidos": [f"/assets/backchannels/{p.name}" for p in sonidos]}
+
+
 def _montar_web() -> None:
     """Cuelga los estaticos en la raiz. Se llama al final, despues de las rutas.
 
     Ojo: un Mount en "/" se come cualquier scope que venga despues, incluido el
     WebSocket, asi que este montaje tiene que ser el ultimo registro de la app.
     """
+    bc = motor.RAIZ / "assets" / "backchannels"
+    app.mount(
+        "/assets/backchannels",
+        StaticFiles(directory=str(bc), check_dir=False),
+        name="backchannels",
+    )
     web = motor.CARPETA_WEB
     if not web.is_dir():
         log.error("no existe la carpeta web: %s", web)
