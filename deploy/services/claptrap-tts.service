@@ -1,0 +1,16 @@
+[Unit]
+Description=Claptrap TTS (Qwen3-TTS afinado)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=@ROOT@
+EnvironmentFile=@ROOT@/.env
+ExecStart=@ROOT@/.venv-tts/bin/python @ROOT@/tts/qwen_server.py
+Restart=on-failure
+RestartSec=5
+# La GPU es un recurso compartido: sin prioridad agresiva.
+Nice=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f14">
+  <meta name="color-scheme" content="dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Claptrap">
+  <meta name="description" content="Chat por voz con Claptrap: habla, escucha y lee la respuesta.">
+  <title>Claptrap - chat por voz</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./iconos/icono-192.png" sizes="192x192">
+  <link rel="apple-touch-icon" href="./iconos/icono-180.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="barra">
+    <h1>Claptrap <span class="barra__sub">voz</span></h1>
+    <span id="conexion" class="conexion" title="Estado de la conexion">sin conexion</span>
+  </header>
+
+  <main id="conversacion" class="conversacion" aria-live="polite">
+    <p class="bienvenida">
+      Manten pulsado el boton, habla y suelta. Claptrap transcribe, piensa y te
+      contesta en voz alta. El boton <strong>Parar</strong> corta todo al instante.
+    </p>
+  </main>
+
+  <section class="panel">
+    <div class="estado">
+      <span id="piloto" class="piloto"></span>
+      <span id="estadoTexto">Listo</span>
+    </div>
+
+    <div class="controles">
+      <button id="botonHablar" class="btn-hablar" type="button">
+        Manten para hablar
+      </button>
+      <button id="botonManos" class="btn-manos" type="button">
+        Manos libres
+      </button>
+      <button id="botonParar" class="btn-parar" type="button" disabled>Parar</button>
+    </div>
+
+    <label class="campo--voz">
+      <span>Voz</span>
+      <select id="selectVoz"></select>
+    </label>
+
+    <details class="ajustes">
+      <summary>Modelo de lenguaje</summary>
+      <p id="avisoVoz" class="aviso-voz" hidden></p>
+      <label class="campo">
+        <span>Modelo</span>
+        <select id="selectModelo"></select>
+      </label>
+      <button id="botonInstalar" class="btn-instalar" type="button" hidden>
+        Instalar en la pantalla de inicio
+      </button>
+      <p class="nota">
+        La voz de Claptrap se genera en el PC (Qwen3-TTS afinado + Seed-VC). Si el
+        servidor de voz no esta levantado, caera sola a la voz rapida.
+      </p>
+    </details>
+  </section>
+
+  <div id="avisos" class="avisos" aria-live="assertive"></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

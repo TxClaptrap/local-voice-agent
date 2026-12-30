@@ -1,0 +1,17 @@
+[Unit]
+Description=Claptrap webapp de voz (HTTPS 8899)
+After=network.target claptrap-tts.service claptrap-vc.service
+
+[Service]
+Type=simple
+WorkingDirectory=@ROOT@
+EnvironmentFile=@ROOT@/.env
+ExecStart=@ROOT@/.venv/bin/python @ROOT@/server/server.py \
+    --host 0.0.0.0 --port 8899 \
+    --ssl-certfile @ROOT@/certs/server.crt \
+    --ssl-keyfile @ROOT@/certs/server.key
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=Claptrap Seed-VC (timbre del juego)
+After=network.target claptrap-tts.service
+
+[Service]
+Type=simple
+WorkingDirectory=@ROOT@
+EnvironmentFile=@ROOT@/.env
+ExecStart=@ROOT@/.venv-vc/bin/python @ROOT@/tts/vc_server.py
+Restart=on-failure
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=default.target

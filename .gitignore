@@ -1,0 +1,57 @@
+# --- entornos virtuales ---
+.venv/
+.venv-*/
+venv/
+__pycache__/
+*.py[cod]
+
+# --- pesos y modelos (van fuera de git) ---
+models/
+checkpoints/
+*.pth
+*.onnx
+*.safetensors
+*.bin
+*.gguf
+runs/
+
+# --- datasets y audios generados ---
+voces/
+datasets/
+*.wav
+*.mp3
+*.ogg
+*.flac
+
+# --- wavs de voz: NO se publican (solo guia en assets/) ---
+assets/frases/*.wav
+assets/ref/*.wav
+
+# --- configuracion local ---
+.env
+!.env.example
+
+# --- certificados locales (CA, claves, IP): no se publican ---
+certs/*
+!certs/README.md
+
+# --- temporales y logs ---
+temp/
+tmp/
+*.log
+logs/
+
+# --- editores ---
+.vscode/
+.idea/
+*.swp
+
+# --- SO ---
+.DS_Store
+Thumbs.db
+
+# --- memoria local del repo (no se publica) ---
+/AGENTS.md
+/.opencode/
+/HANDOFF.md
+/tarea.md
