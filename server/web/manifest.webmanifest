@@ -1,7 +1,7 @@
 {
-  "name": "Claptrap - chat por voz",
-  "short_name": "Claptrap",
-  "description": "Habla, Claptrap transcribe, piensa y te contesta en voz alta.",
+  "name": "Asistente de voz",
+  "short_name": "Asistente",
+  "description": "Habla: el asistente transcribe, piensa y te contesta en voz alta.",
   "lang": "es-ES",
   "dir": "ltr",
   "start_url": "./",

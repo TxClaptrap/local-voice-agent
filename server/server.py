@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Webapp de chat por voz de Claptrap: FastAPI + WebSocket + estaticos.
+"""Webapp de chat por voz: FastAPI + WebSocket + estaticos.
 
 Protocolo (resumen; el detalle esta en README.md):
 
@@ -48,7 +48,7 @@ log = logging.getLogger("voicechat")
 
 MAX_AUDIO_BYTES = 24 * 1024 * 1024  # 24 MB: sobra para minutos de voz
 
-app = FastAPI(title="Claptrap voicechat", docs_url=None, redoc_url=None)
+app = FastAPI(title="Asistente de voz", docs_url=None, redoc_url=None)
 
 
 # ---------------------------------------------------------------------------
@@ -71,7 +71,7 @@ def _extension(datos: bytes) -> str:
 
 
 def _voz_valida(voz: str) -> bool:
-    return voz in motor.VOCES_IDS
+    return voz in motor.VOCES_IDS or voz in motor.ALIAS_VOZ
 
 
 def _modelo_valido(modelo: str) -> bool:
@@ -89,7 +89,7 @@ class Sesion:
     def __init__(self, ws: WebSocket) -> None:
         a = motor.ajustes()
         self.ws = ws
-        self.voz = "claptrap"
+        self.voz = "voz"
         self.modelo = a.modelo_defecto
         self.historial: list[dict[str, str]] = []
         self.tarea: asyncio.Task | None = None
@@ -251,8 +251,8 @@ class Sesion:
 
         await asyncio.sleep(espera)
         for _ in range(maximo):
-            if self.voz != "claptrap":
-                return  # con la voz rapida no tiene sentido el relleno de Claptrap
+            if self.voz != "voz":
+                return  # con la voz rapida no tiene sentido el relleno de voz
             if self.cerrada or self.audio_enviado:
                 return
             ruta = self.relleno.elegir()
@@ -383,7 +383,7 @@ def _imprimir(etiqueta: str, valor: object = "") -> None:
 
 async def _generar_audio_prueba() -> tuple[Path, str]:
     """Saca un mp3 con edge-tts; si no hay red, tira de un wav de referencia."""
-    frase = "Hola, esto es una prueba de la webapp de voz de Claptrap."
+    frase = "Hola, esto es una prueba de la webapp de voz."
     try:
         datos, _formato = await motor.sintetizar_frase(frase, "rapida", motor.CARPETA_TEMP)
     except motor.ErrorMotor as e:
@@ -469,7 +469,7 @@ async def autotest() -> int:
 # ---------------------------------------------------------------------------
 
 def _argumentos(argv: list[str] | None = None) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description="Chat por voz de Claptrap (webapp local).")
+    ap = argparse.ArgumentParser(description="Chat por voz del asistente (webapp local).")
     ap.add_argument("--host", default="127.0.0.1", help="Interfaz de escucha.")
     ap.add_argument("--port", type=int, default=8787, help="Puerto (por defecto 8787).")
     ap.add_argument("--ssl-certfile", default=None, help="Certificado PEM para HTTPS.")
@@ -517,7 +517,7 @@ def main(argv: list[str] | None = None) -> int:
             return 130
 
     esquema = "https" if args.ssl_certfile else "http"
-    print(f"Claptrap voicechat en {esquema}://{args.host}:{args.port}  (Ctrl+C para parar)")
+    print(f"Asistente de voz en {esquema}://{args.host}:{args.port}  (Ctrl+C para parar)")
     print(f"Web estatica: {motor.CARPETA_WEB}")
     if not motor.ajustes().clave_openrouter:
         print("AVISO: falta OPENROUTER_API_KEY; el chat no podra responder.")

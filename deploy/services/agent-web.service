@@ -1,5 +1,5 @@
 [Unit]
-Description=Claptrap webapp de voz (HTTPS 8899)
+Description=Asistente webapp de voz (HTTPS 8899)
 After=network.target claptrap-tts.service claptrap-vc.service
 
 [Service]

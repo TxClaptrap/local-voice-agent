@@ -1,9 +1,9 @@
-﻿#!/usr/bin/env python
+#!/usr/bin/env python
 """
-hablar.py -- Voz neuronal es-ES de Claptrap (edge-tts + pygame). Coste 0 EUR.
+hablar.py -- Voz neuronal es-ES del asistente (edge-tts + pygame). Coste 0 EUR.
 
 Uso:
-    python hablar.py "Hola, soy Claptrap"
+    python hablar.py "Hola, soy el asistente"
     python hablar.py --voz es-ES-ElviraNeural "Mensaje"
     python hablar.py --pitch +40Hz --rate +12% "Con mas tono de robot"
     python hablar.py --dispositivo "Auriculares (Baseus Bowie MC1 Pro)" "Texto"
@@ -47,7 +47,7 @@ PITCH_POR_DEFECTO = os.environ.get("CLAPTRAP_PITCH", "+0Hz")
 # Si se deja vacio, pygame usa el dispositivo de audio por defecto del sistema.
 DISPOSITIVO_POR_DEFECTO = os.environ.get("CLAPTRAP_AUDIO_DEVICE", "").strip() or None
 
-# --- Conversion a la voz de Claptrap (Seed-VC en un servidor local) ---
+# --- Conversion a la voz entrenada (Seed-VC en un servidor local) ---
 BASE = RAIZ
 VC_HOST = os.environ.get("CLAPTRAP_VC_HOST", "127.0.0.1")
 VC_PORT = int(os.environ.get("CLAPTRAP_VC_PORT", "8757"))
@@ -56,7 +56,7 @@ VC_ACTIVO = os.environ.get("CLAPTRAP_VC", "0").strip().lower() not in ("", "0", 
 VC_STEPS = int(os.environ.get("CLAPTRAP_VC_STEPS", "220"))
 VC_CFGRATE = float(os.environ.get("CLAPTRAP_VC_CFGRATE", "0.7"))
 
-# --- Voz de Claptrap con F5-TTS afinado (mucho mas rapido que Seed-VC) ---
+# --- Voz entrenada con F5-TTS afinado (mucho mas rapido que Seed-VC) ---
 # Si esta activo y el servidor responde, se usa F5 directo desde el texto:
 # nos ahorramos edge-tts Y la conversion (RTF ~0,25 frente a ~1,0).
 F5_HOST = os.environ.get("CLAPTRAP_F5_HOST", "127.0.0.1")
@@ -107,8 +107,8 @@ def _arrancar_servidor() -> bool:
     return False
 
 
-def convertir_claptrap(mp3: str) -> str:
-    """Convierte un audio a la voz de Claptrap via el servidor local. Devuelve un .wav."""
+def convertir_voz(mp3: str) -> str:
+    """Convierte un audio a la voz entrenada via el servidor local. Devuelve un .wav."""
     # Nombre UNICO por llamada: el servidor escribe en este fichero y varias
     # frases pueden ir en paralelo; con un nombre fijo se pisaban.
     destino = str(Path(tempfile.gettempdir()) / f"claptrap_vc_{os.getpid()}_{uuid.uuid4().hex[:8]}.wav")
@@ -136,7 +136,7 @@ def f5_disponible(timeout: float = 2.0) -> bool:
 
 def sintetizar_f5(texto: str, destino: str | None = None,
                   pasos: int | None = None, timeout: float = 180.0) -> str:
-    """Genera la voz de Claptrap con F5-TTS y devuelve la ruta del WAV.
+    """Genera la voz entrenada con F5-TTS y devuelve la ruta del WAV.
 
     Sustituye a la pareja edge-tts + Seed-VC: una sola llamada, ~20 veces mas
     rapida y con la voz afinada con las lineas del juego.
@@ -168,7 +168,7 @@ VOCES_ES = ("es-ES-AlvaroNeural", "es-ES-ElviraNeural")
 # --- Limpieza del texto antes de sintetizar -------------------------------
 # edge-tts mete una PAUSA en cada coma. Con repeticiones tipo "bueno, bueno,
 # bueno" eso suena a tartamudeo con silencios. Quitamos la coma y dejamos las
-# palabras seguidas ("bueno bueno bueno"), que es como lo diria Claptrap.
+# palabras seguidas ("bueno bueno bueno"), que es como suele decirlo.
 _REPETICION_CON_COMAS = re.compile(
     r"\b([\wÃƒÂ¡ÃƒÂ©ÃƒÂ­ÃƒÂ³ÃƒÂºÃƒÂ¼ÃƒÂ±ÃƒÂÃƒâ€°ÃƒÂÃƒâ€œÃƒÅ¡ÃƒÅ“Ãƒâ€˜]+)\b(?:\s*,\s*\1\b)+", re.UNICODE | re.IGNORECASE)
 
@@ -278,7 +278,7 @@ def decir(texto: str, voz: str = VOZ_POR_DEFECTO, rate: str = RATE_POR_DEFECTO,
           guardar_en: str | None = None, pitch: str = PITCH_POR_DEFECTO,
           volumen: str = VOLUMEN_POR_DEFECTO,
           dispositivo: str | None = None, convertir: bool | None = None) -> str:
-    """Sintetiza, (opcionalmente) convierte a la voz de Claptrap y reproduce.
+    """Sintetiza, (opcionalmente) convierte a la voz entrenada y reproduce.
     Devuelve la ruta del audio final (mp3 normal, o wav convertido)."""
     quiere_clonada = VC_ACTIVO if convertir is None else convertir
 
@@ -295,7 +295,7 @@ def decir(texto: str, voz: str = VOZ_POR_DEFECTO, rate: str = RATE_POR_DEFECTO,
             print(f"[f5] aviso: fallo F5 ({e}); uso edge-tts + Seed-VC.",
                   file=sys.stderr)
 
-    tmp = Path(tempfile.gettempdir()) / f"claptrap_{os.getpid()}.mp3"
+    tmp = Path(tempfile.gettempdir()) / f"voz_{os.getpid()}.mp3"
     origen = str(guardar_en) if guardar_en else str(tmp)
     mp3 = sintetizar(texto, origen, voz=voz, rate=rate, volume=volumen, pitch=pitch)
 
@@ -303,9 +303,9 @@ def decir(texto: str, voz: str = VOZ_POR_DEFECTO, rate: str = RATE_POR_DEFECTO,
     final = mp3
     if aplica_vc:
         try:
-            final = convertir_claptrap(mp3)
+            final = convertir_voz(mp3)
         except Exception as e:  # noqa: BLE001
-            print(f"[vc] aviso: no se pudo convertir a Claptrap ({e}); uso la voz normal.",
+            print(f"[vc] aviso: no se pudo convertir la voz ({e}); uso la voz normal.",
                   file=sys.stderr)
 
     if not guardar_en:
@@ -322,7 +322,7 @@ def _texto_desde_args(args) -> str:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Claptrap habla por los altavoces.")
+    ap = argparse.ArgumentParser(description="El asistente habla por los altavoces.")
     ap.add_argument("texto", nargs="*", help="Texto a decir.")
     ap.add_argument("--voz", default=VOZ_POR_DEFECTO,
                     help=f"Voz edge-tts (ej: {', '.join(VOCES_ES)}).")
@@ -338,7 +338,7 @@ def main() -> int:
     ap.add_argument("--file", help="Leer el texto de un fichero.")
     ap.add_argument("--guardar", help="Guardar el MP3 en esta ruta en vez de reproducir.")
     ap.add_argument("--no-vc", action="store_true",
-                    help="No convertir a la voz de Claptrap (usar la voz TTS normal).")
+                    help="No convertir a la voz entrenada (usar la voz TTS normal).")
     args = ap.parse_args()
 
     if args.listar_dispositivos:

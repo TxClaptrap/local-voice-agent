@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# claptrap.sh -- arranca, para o mira los servicios de Claptrap.
+# agent.sh -- arranca, para o mira los servicios del asistente.
 #
-#   bash deploy/claptrap.sh on|off|estado|logs [servicio]
+#   bash deploy/agent.sh on|off|estado|logs [servicio]
 #
 # Usa systemd de usuario si esta disponible; si no, lanza los procesos a mano.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SERVICIOS=(claptrap-tts claptrap-vc claptrap-web)
+SERVICIOS=(agent-tts agent-vc agent-web)
 
 hay_systemd() {
     systemctl --user show-environment >/dev/null 2>&1
@@ -24,11 +24,11 @@ case "${1:-estado}" in
             echo "servicios arrancados (systemd)"
         else
             echo "sin systemd: arranco a mano"
-            .venv-tts/bin/python tts/qwen_server.py >/tmp/claptrap-tts.log 2>&1 &
-            .venv-vc/bin/python tts/vc_server.py >/tmp/claptrap-vc.log 2>&1 &
+            .venv-tts/bin/python tts/qwen_server.py >/tmp/agent-tts.log 2>&1 &
+            .venv-vc/bin/python tts/vc_server.py >/tmp/agent-vc.log 2>&1 &
             .venv/bin/python server/server.py --host 0.0.0.0 --port 8899 \
                 --ssl-certfile certs/server.crt --ssl-keyfile certs/server.key \
-                >/tmp/claptrap-web.log 2>&1 &
+                >/tmp/agent-web.log 2>&1 &
         fi
         echo -n "esperando a TTS, Seed-VC y webapp"
         for _ in $(seq 1 90); do
@@ -63,9 +63,9 @@ case "${1:-estado}" in
         ;;
     logs)
         if hay_systemd; then
-            journalctl --user -u "${2:-claptrap-web}" -n 80 --no-pager
+            journalctl --user -u "${2:-agent-web}" -n 80 --no-pager
         else
-            tail -n 80 "/tmp/claptrap-${2:-web}.log" 2>/dev/null
+            tail -n 80 "/tmp/agent-${2:-web}.log" 2>/dev/null
         fi
         ;;
     *)

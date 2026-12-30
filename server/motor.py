@@ -1,4 +1,4 @@
-"""Motores de la webapp de voz de Claptrap: ASR, LLM y TTS.
+"""Motores de la webapp de voz: ASR, LLM y TTS.
 
 El servidor no sabe que hay detras de cada funcion: aqui se encapsula Whisper
 (transcribir.py), OpenRouter en streaming (SSE) y edge-tts + voz clonada
@@ -52,19 +52,22 @@ VOCES = (
         "aviso": "",
     },
     {
-        "id": "claptrap",
-        "nombre": "Claptrap (voz del juego)",
-        "aviso": "Qwen3-TTS afinado con 2,8 h de Claptrap + Seed-VC: su timbre y su diccion.",
+        "id": "voz",
+        "nombre": "Voz entrenada (clonada)",
+        "aviso": "Qwen3-TTS afinado con 2,8 h de voz + Seed-VC: su timbre y su diccion.",
     },
 )
 VOCES_IDS = tuple(v["id"] for v in VOCES)
+
+# Alias de compatibilidad: clientes con la eleccion antigua guardada.
+ALIAS_VOZ = {"claptrap": "voz"}
 
 # Servidor TTS de Qwen3-TTS (corre en WSL con el modelo cargado).
 QWEN_URL_POR_DEFECTO = "http://127.0.0.1:8760"
 CARPETA_FRASES = RAIZ / "assets" / "frases"
 
 PROMPT_POR_DEFECTO = (
-    "Eres Claptrap, el asistente del usuario, hablando por voz. Responde en "
+    "Eres el asistente del usuario, hablando por voz. Responde en "
     "espanol de Espana, en dos o tres frases cortas y directas, con humor. "
     "Nada de listas, markdown ni emojis: el texto se convierte en voz."
 )
@@ -302,7 +305,7 @@ async def responder(
     cabeceras = {
         "Authorization": f"Bearer {a.clave_openrouter}",
         "Content-Type": "application/json",
-        "X-Title": "Claptrap voicechat",
+        "X-Title": "Asistente de voz",
     }
     tiempo = httpx.Timeout(a.timeout_http, connect=20.0)
 
@@ -377,7 +380,7 @@ def _qwen_wav(texto: str, carpeta: Path) -> Path:
 
 def _convertir_con_wav(hablar, wav: Path) -> tuple[bytes, str]:
     """Pasa un wav por Seed-VC y devuelve los bytes del resultado."""
-    convertido = Path(hablar.convertir_claptrap(str(wav)))
+    convertido = Path(hablar.convertir_voz(str(wav)))
     try:
         return convertido.read_bytes(), "wav"
     finally:
@@ -415,7 +418,7 @@ def _sintetizar_sync(texto: str, voz: str, carpeta: Path) -> tuple[bytes, str]:
     hablar = _importar("hablar")
     carpeta.mkdir(parents=True, exist_ok=True)
 
-    if voz == "claptrap":
+    if voz == "voz":
         # Motor actual: Qwen3-TTS afinado (WSL) -> Seed-VC (timbre del juego).
         wav_qwen: Path | None = None
         try:
@@ -435,9 +438,9 @@ def _sintetizar_sync(texto: str, voz: str, carpeta: Path) -> tuple[bytes, str]:
     mp3 = carpeta / f"tts_{uuid.uuid4().hex}.mp3"
     try:
         hablar.sintetizar(texto, str(mp3))
-        if voz == "claptrap":
+        if voz == "voz":
             try:
-                wav = Path(hablar.convertir_claptrap(str(mp3)))
+                wav = Path(hablar.convertir_voz(str(mp3)))
             except Exception as e:  # noqa: BLE001 -- nunca devolver edge-tts en crudo
                 raise ErrorMotor(
                     "La voz entrenada no esta disponible; no devuelvo una voz distinta."
@@ -497,12 +500,12 @@ def precalentar_voz() -> None:
 
 
 async def sintetizar_frase(texto: str, voz: str, carpeta: Path) -> tuple[bytes, str]:
-    """Devuelve (audio, formato) de una frase. `voz`: "rapida" o "claptrap"."""
+    """Devuelve (audio, formato) de una frase. `voz`: "rapida" o "voz"."""
     limpio = (texto or "").strip()
     if not limpio:
         raise ErrorMotor("Me has pedido sintetizar una frase vacia.")
     if voz not in VOCES_IDS:
-        voz = "claptrap"
+        voz = "voz"
     try:
         datos, formato = await asyncio.to_thread(_sintetizar_sync, limpio, voz, carpeta)
     except ErrorMotor:
@@ -525,7 +528,7 @@ _CIERRES = "\"')]}\u00bb"
 class DivisorFrases:
     """Acumula tokens y suelta frases completas en cuanto se pueden decir.
 
-    El PRIMER trozo se corta antes (por coma) para que Claptrap empiece a hablar
+    El PRIMER trozo se corta antes (por coma) para que el asistente empiece a hablar
     cuanto antes: "Vaya, jefe," ya es audible mientras llega el resto.
     """
 

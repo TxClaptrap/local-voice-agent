@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-transcribir.py -- Escucha de Claptrap: transcripcion con faster-whisper en la GPU.
+transcribir.py -- Escucha del asistente: transcripcion con faster-whisper en la GPU.
 RTX 5070 Ti (Blackwell, sm_120). Requires cuBLAS/cuDNN de CUDA 12 via pip.
 
 Uso:

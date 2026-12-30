@@ -47,7 +47,7 @@ CHECKPOINT = _ruta(
 HABLANTE = os.environ.get("CLAPTRAP_QWEN_SPEAKER", "claptrap")
 IDIOMA = os.environ.get("CLAPTRAP_QWEN_IDIOMA", "Spanish")
 
-app = FastAPI(title="Claptrap Qwen3-TTS", docs_url=None, redoc_url=None)
+app = FastAPI(title="TTS local", docs_url=None, redoc_url=None)
 _candado = threading.Lock()
 _modelo: Qwen3TTSModel | None = None
 _arranque = time.time()

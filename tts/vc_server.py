@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python
+#!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """Servidor de conversion de voz local (Seed-VC).
 
@@ -313,7 +313,7 @@ def servir(conv: Conversor, ref: str, puerto: int, limite_mb: int, ultimo: dict)
                 datos += trozo
             pet = json.loads(datos.decode("utf-8").strip() or "{}")
             if not isinstance(pet, dict) or not pet:
-                # Conexion de sonda (p. ej. deploy/claptrap.sh estado): no es una peticion.
+                # Conexion de sonda (p. ej. deploy/agent.sh estado): no es una peticion.
                 conn.close()
                 continue
             if pet.get("ping"):
@@ -357,7 +357,7 @@ def servir(conv: Conversor, ref: str, puerto: int, limite_mb: int, ultimo: dict)
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Servidor de voz Claptrap (Seed-VC).")
+    ap = argparse.ArgumentParser(description="Servidor de voz (Seed-VC).")
     ap.add_argument("--checkpoint", default=_ruta(os.environ.get("CLAPTRAP_VC_CKPT"), PTH_POR_DEFECTO))
     ap.add_argument("--config", default=_ruta(os.environ.get("CLAPTRAP_VC_CFG"), CFG_POR_DEFECTO))
     ap.add_argument("--ref", default=_ruta(os.environ.get("CLAPTRAP_VC_REF"), REF_POR_DEFECTO))
@@ -366,7 +366,7 @@ def main() -> int:
     ap.add_argument("--cfg-rate", type=float, default=float(os.environ.get("CLAPTRAP_VC_CFGRATE", "0.7")))
     ap.add_argument("--pitch", type=float, default=float(os.environ.get("CLAPTRAP_VC_PITCH", "0")))
     ap.add_argument("--mix", type=float, default=float(os.environ.get("CLAPTRAP_VC_MIX", "1.0")),
-                    help="Mezcla con el TTS original (1.0 = todo Claptrap; 0.85 = menos robot, mejor pronunciacion).")
+                    help="Mezcla con el TTS original (1.0 = todo el timbre; 0.85 = menos robot, mejor pronunciacion).")
     ap.add_argument("--idle", type=int, default=int(os.environ.get("CLAPTRAP_VC_IDLE", "600")),
                     help="Segundos de inactividad antes de liberar la VRAM (0 = nunca).")
     ap.add_argument("--vram-limit", type=int, default=int(os.environ.get("CLAPTRAP_VC_VRAM_LIMIT", "2500")),

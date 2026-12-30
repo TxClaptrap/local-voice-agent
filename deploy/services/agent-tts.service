@@ -1,5 +1,5 @@
 [Unit]
-Description=Claptrap TTS (Qwen3-TTS afinado)
+Description=Asistente TTS local (Qwen3-TTS afinado)
 After=network.target
 
 [Service]

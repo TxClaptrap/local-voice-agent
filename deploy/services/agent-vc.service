@@ -1,5 +1,5 @@
 [Unit]
-Description=Claptrap Seed-VC (timbre del juego)
+Description=Asistente Seed-VC (timbre)
 After=network.target claptrap-tts.service
 
 [Service]

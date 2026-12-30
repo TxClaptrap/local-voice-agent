@@ -8,9 +8,9 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Claptrap">
-  <meta name="description" content="Chat por voz con Claptrap: habla, escucha y lee la respuesta.">
-  <title>Claptrap - chat por voz</title>
+  <meta name="apple-mobile-web-app-title" content="Asistente">
+  <meta name="description" content="Chat por voz con el asistente: habla, escucha y lee la respuesta.">
+  <title>Asistente de voz</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./iconos/icono-192.png" sizes="192x192">
   <link rel="apple-touch-icon" href="./iconos/icono-180.png">
@@ -18,13 +18,13 @@
 </head>
 <body>
   <header class="barra">
-    <h1>Claptrap <span class="barra__sub">voz</span></h1>
+    <h1>Asistente <span class="barra__sub">voz</span></h1>
     <span id="conexion" class="conexion" title="Estado de la conexion">sin conexion</span>
   </header>
 
   <main id="conversacion" class="conversacion" aria-live="polite">
     <p class="bienvenida">
-      Manten pulsado el boton, habla y suelta. Claptrap transcribe, piensa y te
+      Manten pulsado el boton, habla y suelta. El asistente transcribe, piensa y te
       contesta en voz alta. El boton <strong>Parar</strong> corta todo al instante.
     </p>
   </main>
@@ -61,7 +61,7 @@
         Instalar en la pantalla de inicio
       </button>
       <p class="nota">
-        La voz de Claptrap se genera en el PC (Qwen3-TTS afinado + Seed-VC). Si el
+        La voz entrenada se genera en el PC (Qwen3-TTS afinado + Seed-VC). Si el
         servidor de voz no esta levantado, caera sola a la voz rapida.
       </p>
     </details>

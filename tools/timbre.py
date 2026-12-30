@@ -1,4 +1,4 @@
-"""Similitud de timbre (huella de voz) entre audios generados y Claptrap real.
+"""Similitud de timbre (huella de voz) entre audios generados y la voz real.
 
 Usa CAM++ (3D-Speaker, VoxCeleb) via sherpa-onnx y devuelve la similitud
 coseno de cada audio frente al centroide de las referencias reales.
@@ -92,7 +92,7 @@ def expandir(items: list[str]) -> list[str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--refs", nargs="+", required=True, help="audios reales de Claptrap")
+    ap.add_argument("--refs", nargs="+", required=True, help="audios reales de referencia")
     ap.add_argument("--max-refs", type=int, default=12)
     ap.add_argument("candidatos", nargs="+", help="audios generados")
     args = ap.parse_args()

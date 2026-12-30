@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh -- Prepara Claptrap entero en Linux (o WSL2 con systemd).
+# install.sh -- Prepara el asistente entero en Linux (o WSL2 con systemd).
 #
 #   bash deploy/install.sh              # base (webapp + seed-vc + qwen)
 #   bash deploy/install.sh --pipecat    # ademas el extra de la fase 2
@@ -33,7 +33,7 @@ if ! command -v "$PY" >/dev/null 2>&1; then
     fi
 fi
 
-echo "== Claptrap install =="
+echo "== install =="
 echo "raiz:   $ROOT"
 if [ -z "${PY:-}" ] || ! command -v "$PY" >/dev/null 2>&1; then
     echo "FALTA python3.12 (apt install python3.12 python3.12-venv, o uv python install 3.12)"
@@ -55,7 +55,7 @@ else
 fi
 systemctl --user show-environment >/dev/null 2>&1 \
     && echo "systemd de usuario: OK" \
-    || echo "AVISO: sin systemd de usuario; usa deploy/claptrap.sh a mano."
+    || echo "AVISO: sin systemd de usuario; usa deploy/agent.sh a mano."
 [ -f certs/server.crt ] || echo "AVISO: faltan certs/server.crt y certs/server.key (mira certs/README.md)"
 [ -f .env ] || echo "nota: no hay .env; se creara uno desde el ejemplo al final"
 
@@ -136,15 +136,15 @@ for unidad in deploy/services/*.service; do
     sed -e "s|@ROOT@|$ROOT|g" "$unidad" > "$HOME/.config/systemd/user/$(basename "$unidad")"
 done
 systemctl --user daemon-reload 2>/dev/null || true
-systemctl --user enable claptrap-tts claptrap-vc claptrap-web 2>/dev/null \
-    && echo "  servicios habilitados" || echo "  (sin systemd: arranca con deploy/claptrap.sh)"
+systemctl --user enable agent-tts agent-vc agent-web 2>/dev/null \
+    && echo "  servicios habilitados" || echo "  (sin systemd: arranca con deploy/agent.sh)"
 
 cat <<FINAL
 
 == LISTO ==
 
 1) Pesos:   .venv-tts/bin/python deploy/descargar_modelos.py
-2) Arranca: bash deploy/claptrap.sh on
-3) Estado:  bash deploy/claptrap.sh estado
+2) Arranca: bash deploy/agent.sh on
+3) Estado:  bash deploy/agent.sh estado
 4) Web:     https://localhost:8899
 FINAL

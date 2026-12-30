@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""Extrae las lineas de Claptrap de los .wem del juego a un dataset de entrenamiento.
+"""Extrae las lineas de voz de los .wem del juego a un dataset de entrenamiento.
 
 - Convierte .wem -> wav con vgmstream
 - Remuestrea a 22050 mono, descarta silencios y locuciones cortisimas

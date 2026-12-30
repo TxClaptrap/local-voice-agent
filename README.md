@@ -59,8 +59,8 @@ haya silencios. El navegador detecta cuándo hablas (VAD) y puedes **interrumpir
 bash deploy/install.sh          # crea .venv, .venv-vc, .venv-tts y unidades systemd
 $EDITOR .env                    # pon tu OPENROUTER_API_KEY y ajusta lo que quieras
 .venv-tts/bin/python deploy/descargar_modelos.py
-bash deploy/claptrap.sh on      # arranca TTS, Seed-VC y webapp
-bash deploy/claptrap.sh estado  # 8760, 8757 y 8899 deben responder
+bash deploy/agent.sh on      # arranca TTS, Seed-VC y webapp
+bash deploy/agent.sh estado  # 8760, 8757 y 8899 deben responder
 ```
 
 Web en el PC: `https://localhost:8899`.
@@ -87,17 +87,17 @@ repo y las habilita:
 
 | Servicio | Puerto | Entorno |
 | --- | --- | --- |
-| `claptrap-tts` | 8760 | `.venv-tts` (Qwen3-TTS) |
-| `claptrap-vc` | 8757 | `.venv-vc` (Seed-VC) |
-| `claptrap-web` | 8899 | `.venv` (FastAPI + HTTPS) |
+| `agent-tts` | 8760 | `.venv-tts` (Qwen3-TTS) |
+| `agent-vc` | 8757 | `.venv-vc` (Seed-VC) |
+| `agent-web` | 8899 | `.venv` (FastAPI + HTTPS) |
 
 Control diario:
 
 ```bash
-bash deploy/claptrap.sh on
-bash deploy/claptrap.sh off
-bash deploy/claptrap.sh estado
-bash deploy/claptrap.sh logs claptrap-web
+bash deploy/agent.sh on
+bash deploy/agent.sh off
+bash deploy/agent.sh estado
+bash deploy/agent.sh logs agent-web
 ```
 
 ## Hazte tu propia voz

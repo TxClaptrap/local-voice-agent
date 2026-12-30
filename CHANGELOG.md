@@ -15,7 +15,7 @@ y versionado [SemVer](https://semver.org/lang/es/).
 ### Added
 - Estructura inicial del repositorio: `tts/`, `server/`, `asr/`, `cli/`,
   `tools/`, `certs/`, `deploy/` y `assets/`.
-- Scripts de despliegue `deploy/install.sh`, `deploy/claptrap.sh`,
+- Scripts de despliegue `deploy/install.sh`, `deploy/agent.sh`,
   `deploy/descargar_modelos.py`, `deploy/parche_seed_vc.py` y unidades systemd
   de usuario.
 - Licencia MIT con apéndice de exclusiones y avisos legales en el README.

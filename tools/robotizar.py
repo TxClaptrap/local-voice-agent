@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Robotizador de Claptrap: le pone al audio del modelo afinado el caracter
+"""Robotizador de voz: le pone al audio del modelo afinado el caracter
 metalico/robotico del juego, con ecualizacion espectral + saturacion suave.
 
 No cuesta latencia (milisegundos) y no necesita GPU.

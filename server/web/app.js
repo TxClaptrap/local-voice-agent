@@ -1,4 +1,4 @@
-/* Claptrap - chat por voz en el navegador. JavaScript puro, sin build. */
+/* Asistente de voz en el navegador. JavaScript puro, sin build. */
 "use strict";
 
 const $ = (id) => document.getElementById(id);
@@ -18,7 +18,7 @@ const ui = {
   avisos: $("avisos"),
 };
 
-const CLAVE_VOZ = "voicechat.voz2";
+const CLAVE_VOZ = "voicechat.voz3";
 const CLAVE_MODELO = "voicechat.modelo";
 
 // WAV de 1 muestra en silencio: sirve para desbloquear el audio en iOS.
@@ -48,7 +48,7 @@ const estado = {
   burbuja: null,
   conectado: false,
   esperandoAudio: false,
-  voz: "claptrap",
+  voz: "voz",
   modelo: "",
   instalacion: null,
   vad: {
