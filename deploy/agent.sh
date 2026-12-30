@@ -14,7 +14,11 @@ hay_systemd() {
 }
 
 puerto_vivo() {
-    (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+    if command -v ss >/dev/null 2>&1; then
+        ss -ltnH "sport = :$1" 2>/dev/null | grep -q .
+    else
+        timeout 1 bash -c "exec 3<>/dev/tcp/127.0.0.1/$1" 2>/dev/null
+    fi
 }
 
 case "${1:-estado}" in

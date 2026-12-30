@@ -88,6 +88,9 @@ y versionado [SemVer](https://semver.org/lang/es/).
 - El relleno se cortaba en seco al llegar el primer real; ahora se desvanece
   con un fade de 240 ms y los rellenos no iniciados se descartan.
 - Service worker `voicechat-v11` por cambios en `app.js`, `logica.js` y `sw.js`.
+- Tests de backchannels independientes de los `.wav` locales (el test crea un
+  wav temporal); `deploy/agent.sh` comprueba puertos con `ss` (o `timeout` con
+  `/dev/tcp`) para no colgarse en WSL al parar los servicios.
 - Toses y respiraciones fuertes ya no disparan el VAD ni el mensaje "No te he
   oido nada": el VAD exige voz sostenida en banda 250-3500 Hz y un ratio minimo
   frente a agudos; Whisper ya no recibe audios de 0,5-0,7 s de ruido.
