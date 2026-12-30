@@ -151,7 +151,7 @@ def ajustes() -> Ajustes:
             "https://openrouter.ai/api/v1/chat/completions",
         ),
         modelo_defecto=_texto(
-            "CLAPTRAP_OPENROUTER_MODEL", "deepseek/deepseek-v4.1-flash-1017"
+            "CLAPTRAP_OPENROUTER_MODEL", "deepseek/deepseek-v4.1-flash-1214"
         ),
         modelo_gratis=_texto(
             "CLAPTRAP_OPENROUTER_FREE_MODEL", "deepseek/deepseek-v4.1-flash:free"

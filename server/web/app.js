@@ -264,6 +264,9 @@ function reproducirSiguiente() {
   const audio = new Audio(url);
   estado.actual = { audio, url };
   const liberar = () => {
+    if (!estado.actual || estado.actual.audio !== audio) {
+      return;
+    }
     URL.revokeObjectURL(url);
     estado.actual = null;
     reproducirSiguiente();
@@ -273,7 +276,9 @@ function reproducirSiguiente() {
   const intento = audio.play();
   if (intento && typeof intento.catch === "function") {
     intento.catch(() => {
-      aviso("El navegador ha bloqueado el audio: toca la pantalla y vuelve a hablar.");
+      if (estado.actual && estado.actual.audio === audio) {
+        aviso("El navegador ha bloqueado el audio: toca la pantalla y vuelve a hablar.");
+      }
       liberar();
     });
   }
@@ -283,12 +288,16 @@ function reproducirSiguiente() {
 function pararReproduccion() {
   pararBackchannel();
   if (estado.actual) {
+    const { audio, url } = estado.actual;
+    audio.onended = null;
+    audio.onerror = null;
     try {
-      estado.actual.audio.pause();
+      audio.pause();
+      audio.currentTime = 0;
     } catch (e) {
       /* da igual, se tira igualmente */
     }
-    URL.revokeObjectURL(estado.actual.url);
+    URL.revokeObjectURL(url);
     estado.actual = null;
   }
   estado.cola.forEach((url) => URL.revokeObjectURL(url));
@@ -298,8 +307,11 @@ function pararReproduccion() {
 function pararBackchannel() {
   const bc = estado.backchannel;
   if (bc.audio) {
+    const audio = bc.audio;
+    audio.onended = null;
+    audio.onerror = null;
     try {
-      bc.audio.pause();
+      audio.pause();
     } catch (e) {
       /* da igual */
     }

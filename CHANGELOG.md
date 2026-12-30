@@ -24,11 +24,19 @@ y versionado [SemVer](https://semver.org/lang/es/).
   (`tests/test_logica_cliente.cjs`) y Python (`tests/test_*.py`).
 - `asr/transcribir.py` acepta `rapido=True` para transcripciones parciales.
 
+### Changed
+- Modelo por defecto `deepseek/deepseek-v4.1-flash-1214` (antes
+  `deepseek/deepseek-v4.1-flash-1017`) en `server/motor.py`,
+  `deploy/.env.example` y `.env` local.
+- Service worker `voicechat-v7` por cambio de `app.js`.
+
 ### Fixed
 - El servidor web precarga Whisper al arrancar (con una transcripción real) y
   el primer relleno sale a los 0.25 s: primer sonido 0.38-0.43 s y ASR caliente
   0.12-0.16 s.
 - Cola de audio sin huecos >300 ms en 10/10 turnos de banco (antes 7/10).
+- Solapamiento de audio: callbacks `onended/onerror` de audios viejos ya no
+  pisan el `audio` actual; se desenchufan al parar y se resetea `currentTime`.
 
 ## [0.1.0] - 2026-12-30
 
